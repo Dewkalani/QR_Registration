@@ -1,0 +1,806 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Admin Panel | NexaFuel QR</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Include QR Scanner Library -->
+    <script src="https://unpkg.com/html5-qrcode" type="text/javascript"></script>
+    
+    <style>
+        :root {
+            --primary: #4F46E5;
+            --text-dark: #1e293b;
+            --glass-bg: rgba(255, 255, 255, 0.75);
+            --glass-border: rgba(255, 255, 255, 0.6);
+        }
+        body { 
+            background-color: #f8fafc;
+            background-image: radial-gradient(at 0% 0%, rgba(139, 92, 246, 0.2) 0px, transparent 50%), radial-gradient(at 100% 100%, rgba(16, 185, 129, 0.15) 0px, transparent 50%);
+            background-attachment: fixed;
+            font-family: 'Poppins', sans-serif;
+            color: var(--text-dark);
+            min-height: 100vh;
+        }
+        .navbar {
+            background: rgba(255, 255, 255, 0.5) !important;
+            backdrop-filter: blur(25px);
+            border-bottom: 1px solid var(--glass-border);
+        }
+        .card { 
+            background: var(--glass-bg);
+            backdrop-filter: blur(20px);
+            border: 1px solid var(--glass-border);
+            border-radius: 20px;
+            box-shadow: 0 8px 32px rgba(0,0,0,0.05);
+        }
+        .nav-pills .nav-link { color: var(--text-dark); font-weight: 500; border-radius: 12px; }
+        .nav-pills .nav-link.active { background: var(--primary); color: white; }
+        .form-control { border-radius: 12px; border: 2px solid rgba(255,255,255,1); background: rgba(255,255,255,0.9); }
+        .btn { border-radius: 12px; font-weight: 600; }
+        #qr-reader { border-radius: 12px; overflow: hidden; border: 2px dashed #4F46E5; }
+    </style>
+</head>
+<body>
+    <nav class="navbar sticky-top">
+        <div class="container-fluid px-4">
+            <span class="navbar-brand fw-bold text-primary">NexaFuel Admin</span>
+            <div class="d-flex align-items-center gap-3">
+                <span id="adminNameDisplay" class="badge bg-light text-dark border fs-6"></span>
+                <button id="logoutBtn" class="btn btn-sm btn-outline-danger">Logout</button>
+            </div>
+        </div>
+    </nav>
+
+    <div class="container mt-4 mb-5">
+        <ul class="nav nav-pills mb-4 gap-2" id="adminTabs" role="tablist">
+            <li class="nav-item" role="presentation">
+                <button class="nav-link active" data-bs-toggle="pill" data-bs-target="#tab-scan">📷 QR Scanner & Pump</button>
+            </li>
+            <li class="nav-item" role="presentation">
+                <button class="nav-link" data-bs-toggle="pill" data-bs-target="#tab-history">📖 Station History</button>
+            </li>
+            <li class="nav-item" role="presentation">
+                <button class="nav-link" data-bs-toggle="pill" data-bs-target="#tab-users">👥 Manage Vehicles</button>
+            </li>
+            <li class="nav-item" role="presentation">
+                <button class="nav-link" data-bs-toggle="pill" data-bs-target="#tab-stations">🏢 Stations</button>
+            </li>
+            <li class="nav-item" role="presentation">
+                <button class="nav-link" data-bs-toggle="pill" data-bs-target="#tab-stock">⛽ Fuel Stock</button>
+            </li>
+            <li class="nav-item" role="presentation">
+                <button class="nav-link" data-bs-toggle="pill" data-bs-target="#tab-feedback">💬 Feedback Monitor</button>
+            </li>
+            <li class="nav-item" role="presentation">
+                <button class="nav-link" data-bs-toggle="pill" data-bs-target="#tab-add-admin">➕ Add Admin</button>
+            </li>
+        </ul>
+
+        <div class="tab-content" id="adminTabsContent">
+            
+            <!-- TAB 1: SCANNER & PUMP -->
+            <div class="tab-pane fade show active" id="tab-scan" role="tabpanel">
+                <div class="row g-4">
+                    <div class="col-md-6">
+                        <div class="card h-100">
+                            <div class="card-body text-center">
+                                <h5 class="fw-bold mb-3">Scan Vehicle QR</h5>
+                                <div id="qr-reader" style="width:100%"></div>
+                                <div class="mt-3">
+                                    <label class="form-label text-start w-100 fw-bold">Manual Entry (Reg No)</label>
+                                    <div class="input-group">
+                                        <input type="text" class="form-control" id="manualRegNo" placeholder="Enter Registration Number">
+                                        <button class="btn btn-primary" id="btnManualSearch">Fetch Details</button>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="col-md-6">
+                        <div class="card h-100">
+                            <div class="card-body">
+                                <h5 class="fw-bold mb-3">Fuel Dispenser Panel</h5>
+                                <div id="scannedVehicleInfo" class="alert alert-secondary text-center mb-4">
+                                    No vehicle scanned yet.
+                                </div>
+                                
+                                <form id="pumpFuelForm" style="display:none;">
+                                    <input type="hidden" id="pumpRegNo">
+                                    <div class="mb-3">
+                                        <label class="form-label fw-bold">Fuel Amount (Liters)</label>
+                                        <input type="number" class="form-control form-control-lg text-center" id="pumpAmount" min="1" required>
+                                    </div>
+                                    <button type="submit" class="btn btn-success btn-lg w-100">Log Transaction</button>
+                                </form>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- TAB 2: STATION HISTORY -->
+            <div class="tab-pane fade" id="tab-history" role="tabpanel">
+                <div class="card">
+                    <div class="card-body">
+                        <div class="d-flex justify-content-between align-items-center mb-3">
+                            <h5 class="fw-bold m-0">Global Pumping History</h5>
+                            <button class="btn btn-sm btn-outline-primary" id="btnRefreshHistory">Refresh</button>
+                        </div>
+                        <div class="table-responsive">
+                            <table class="table table-hover">
+                                <thead class="table-light">
+                                    <tr>
+                                        <th>Date & Time</th>
+                                        <th>Vehicle Reg No</th>
+                                        <th>Amount (Liters)</th>
+                                        <th>Station & Admin</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="historyTableBody"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- TAB 3: MANAGE VEHICLES -->
+            <div class="tab-pane fade" id="tab-users" role="tabpanel">
+                <div class="card">
+                    <div class="card-body">
+                        <div class="d-flex justify-content-between align-items-center mb-3">
+                            <h5 class="fw-bold m-0">All Vehicles Directory</h5>
+                            <button class="btn btn-sm btn-outline-primary" id="btnRefreshVehicles">Refresh</button>
+                        </div>
+                        
+                        <form id="adminSearchForm" class="row g-2 align-items-center mb-4" style="background: rgba(255,255,255,0.6); padding: 1rem; border-radius: 12px;">
+                            <div class="col-md-3">
+                                <select class="form-select" id="adminSearchField" style="border:none; box-shadow:none;">
+                                    <option value="reg">Reg No</option>
+                                    <option value="firstname">First Name</option>
+                                    <option value="nic">Owner NIC</option>
+                                </select>
+                            </div>
+                            <div class="col-md-6">
+                                <input type="text" class="form-control" id="adminSearchValue" placeholder="Search..." style="border:none; border-left: 2px solid rgba(0,0,0,0.1) !important; border-radius:0;">
+                            </div>
+                            <div class="col-md-3 d-flex gap-2">
+                                <button type="submit" class="btn btn-primary w-100">Search</button>
+                            </div>
+                        </form>
+
+                        <div class="table-responsive">
+                            <table class="table table-hover align-middle">
+                                <thead class="table-light">
+                                    <tr>
+                                        <th>Reg No</th>
+                                        <th>Owner Name</th>
+                                        <th>Fuel Type</th>
+                                        <th class="text-danger text-end">Admin Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="adminVehicleTableBody"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- TAB: STATIONS -->
+            <div class="tab-pane fade" id="tab-stations" role="tabpanel">
+                <div class="row g-4">
+                    <div class="col-md-4">
+                        <div class="card">
+                            <div class="card-body">
+                                <h5 class="fw-bold mb-3">Add Fuel Station</h5>
+                                <form id="addStationForm">
+                                    <div class="mb-3">
+                                        <label class="form-label">Station Name</label>
+                                        <input type="text" class="form-control" id="stationNameInput" required>
+                                    </div>
+                                    <div class="mb-3">
+                                        <label class="form-label">Location</label>
+                                        <input type="text" class="form-control" id="stationLocationInput" required>
+                                    </div>
+                                    <div class="row mb-3 g-2">
+                                        <div class="col-6">
+                                            <label class="form-label">Petrol Capacity</label>
+                                            <input type="number" class="form-control" id="stationPetrolInput" value="10000" required>
+                                        </div>
+                                        <div class="col-6">
+                                            <label class="form-label">Diesel Capacity</label>
+                                            <input type="number" class="form-control" id="stationDieselInput" value="10000" required>
+                                        </div>
+                                    </div>
+                                    <button type="submit" class="btn btn-primary w-100">Add Station</button>
+                                </form>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-md-8">
+                        <div class="card">
+                            <div class="card-body">
+                                <h5 class="fw-bold mb-3">All Stations</h5>
+                                <div class="table-responsive">
+                                    <table class="table table-hover">
+                                        <thead class="table-light">
+                                            <tr>
+                                                <th>Name</th>
+                                                <th>Location</th>
+                                                <th>Petrol Cap</th>
+                                                <th>Diesel Cap</th>
+                                                <th>Status</th>
+                                                <th>Actions</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody id="stationsTableBody"></tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- TAB: FUEL STOCK -->
+            <div class="tab-pane fade" id="tab-stock" role="tabpanel">
+                <div class="row g-4">
+                    <div class="col-md-4">
+                        <div class="card">
+                            <div class="card-body">
+                                <h5 class="fw-bold mb-3">Restock Station Fuel</h5>
+                                <form id="restockForm">
+                                    <div class="mb-3">
+                                        <label class="form-label">Fuel Station Name</label>
+                                        <input type="text" class="form-control" id="stockStationName" required>
+                                    </div>
+                                    <div class="row mb-3 g-2">
+                                        <div class="col-6">
+                                            <label class="form-label">Petrol (Liters)</label>
+                                            <input type="number" class="form-control" id="stockPetrolAdd" value="1000" required>
+                                        </div>
+                                        <div class="col-6">
+                                            <label class="form-label">Diesel (Liters)</label>
+                                            <input type="number" class="form-control" id="stockDieselAdd" value="1000" required>
+                                        </div>
+                                    </div>
+                                    <button type="submit" class="btn btn-primary w-100">Update Stock</button>
+                                </form>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-md-8">
+                        <div class="card">
+                            <div class="card-body">
+                                <h5 class="fw-bold mb-3">Fuel Reserves Status</h5>
+                                <div class="table-responsive">
+                                    <table class="table table-hover">
+                                        <thead class="table-light">
+                                            <tr>
+                                                <th>Station Name</th>
+                                                <th>Petrol Balance</th>
+                                                <th>Diesel Balance</th>
+                                                <th>Last Restocked</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody id="stockTableBody"></tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- TAB: FEEDBACK MONITOR -->
+            <div class="tab-pane fade" id="tab-feedback" role="tabpanel">
+                <div class="card">
+                    <div class="card-body">
+                        <h5 class="fw-bold mb-3">User Feedback & Complaints</h5>
+                        <div class="table-responsive">
+                            <table class="table table-hover">
+                                <thead class="table-light">
+                                    <tr>
+                                        <th>Date</th>
+                                        <th>Vehicle</th>
+                                        <th>Station</th>
+                                        <th>Rating</th>
+                                        <th>Comments</th>
+                                        <th>Status</th>
+                                        <th>Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="feedbackTableBody"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- TAB 4: ADD ADMIN -->
+            <div class="tab-pane fade" id="tab-add-admin" role="tabpanel">
+                <div class="card" style="max-width: 500px; margin: auto;">
+                    <div class="card-body">
+                        <h5 class="fw-bold mb-4">Create New Admin Account</h5>
+                        <div id="addAdminAlert" style="display:none;" class="alert mb-3"></div>
+                        <form id="addAdminForm">
+                            <div class="mb-3">
+                                <label class="form-label">Username</label>
+                                <input type="text" class="form-control" id="newAdminUser" required>
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label">Password</label>
+                                <input type="password" class="form-control" id="newAdminPass" required>
+                            </div>
+                            <div class="mb-4">
+                                <label class="form-label">Assigned Fuel Station</label>
+                                <input type="text" class="form-control" id="newAdminStation" placeholder="e.g. Colombo Ceypetco" required>
+                            </div>
+                            <button type="submit" class="btn btn-primary w-100">Create Admin</button>
+                        </form>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+    </div>
+
+    <!-- Security Verification Modal -->
+    <div class="modal fade" id="verifyModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content" style="background: rgba(255, 255, 255, 0.95); backdrop-filter: blur(20px); border-radius: 24px;">
+                <div class="modal-header border-0">
+                    <h5 class="modal-title fw-bold">Security Verification</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body pb-4">
+                    <p class="text-muted text-center">To protect the QR code, please verify ownership details.</p>
+                    <input type="hidden" id="verifyRegNo">
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">Registered NIC</label>
+                        <input type="text" class="form-control" style="text-transform: uppercase;" id="verifyNic" placeholder="Enter NIC" required>
+                    </div>
+                    <div class="mb-4">
+                        <label class="form-label fw-bold">Registered Email</label>
+                        <input type="email" class="form-control" id="verifyEmail" placeholder="Enter Email" required>
+                    </div>
+                    <button type="button" class="btn btn-primary w-100 py-2" id="btnVerifyConfirm">Verify & View QR</button>
+                    <div id="verifyAlert" class="alert alert-danger mt-3" style="display:none; border-radius:12px;"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- QR Code Modal Popup -->
+    <div class="modal fade" id="qrModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content" style="background: rgba(255, 255, 255, 0.95); backdrop-filter: blur(20px); border-radius: 24px;">
+                <div class="modal-header border-0">
+                    <h5 class="modal-title fw-bold">Vehicle QR Code</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body text-center pb-4">
+                    <img id="qrImageDisplay" src="" alt="QR Code" class="img-fluid rounded mb-4 shadow-sm border" style="width: 250px; height: 250px;">
+                    <br>
+                    <a id="downloadQrBtn" href="" download="Fuel-QR-Code.png" class="btn btn-success fw-bold px-4 py-2" style="border-radius: 12px;">
+                        Download PNG
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    
+    <script>
+        $(document).ready(function() {
+            // Check Auth
+            const token = localStorage.getItem('adminToken');
+            const adminData = JSON.parse(localStorage.getItem('adminData') || '{}');
+
+            if (!token) {
+                window.location.href = 'admin-login.html';
+                return;
+            }
+
+            $('#adminNameDisplay').text(`Logged in as: ${adminData.Username} (${adminData.AssignedStation})`);
+
+            // Logout
+            $('#logoutBtn').click(function() {
+                localStorage.clear();
+                window.location.href = 'admin-login.html';
+            });
+
+            // 1. QR Scanner Setup
+            const html5QrCode = new Html5Qrcode("qr-reader");
+            const qrConfig = { fps: 10, qrbox: {width: 250, height: 250} };
+
+            function onScanSuccess(decodedText) {
+                // Extracted format: "NEXA-RegNo"
+                let regNo = decodedText;
+                if(decodedText.startsWith("NEXA-")) {
+                    regNo = decodedText.replace("NEXA-", "");
+                }
+                $('#manualRegNo').val(regNo);
+                fetchVehicleDetails(regNo);
+            }
+
+            html5QrCode.start({ facingMode: "environment" }, qrConfig, onScanSuccess)
+                .catch(err => console.log("Camera access error:", err));
+
+            // Manual Fetch
+            $('#btnManualSearch').click(function() {
+                const reg = $('#manualRegNo').val().trim();
+                if(reg) fetchVehicleDetails(reg);
+            });
+
+            function fetchVehicleDetails(regNo) {
+                $.ajax({
+                    url: `http://localhost:5000/api/vehicles/reg/${encodeURIComponent(regNo)}`,
+                    type: 'GET',
+                    success: function(vehicle) {
+                        // Fetch quota details
+                        $.ajax({
+                            url: `http://localhost:5000/api/quota/${encodeURIComponent(regNo)}`,
+                            type: 'GET',
+                            success: function(quota) {
+                                $('#scannedVehicleInfo').removeClass('alert-secondary alert-danger').addClass('alert-success')
+                                    .html(`<strong>Vehicle Verified:</strong> ${vehicle.RegNo}<br>Type: ${vehicle.FuelType}<br>Owner: ${vehicle.FirstName}<br><strong>Quota Left:</strong> ${quota.remainingLiters}L / ${quota.weeklyMaxLiters}L`);
+                                $('#pumpRegNo').val(vehicle.RegNo);
+                                $('#pumpAmount').attr('max', quota.remainingLiters);
+                                $('#pumpFuelForm').show();
+                            },
+                            error: function() {
+                                $('#scannedVehicleInfo').removeClass('alert-secondary alert-danger').addClass('alert-success')
+                                    .html(`<strong>Vehicle Verified:</strong> ${vehicle.RegNo}<br>Type: ${vehicle.FuelType}<br>Owner: ${vehicle.FirstName}<br><span class="text-warning">Quota not initialized. Setting default.</span>`);
+                                $('#pumpRegNo').val(vehicle.RegNo);
+                                $('#pumpAmount').removeAttr('max');
+                                $('#pumpFuelForm').show();
+                            }
+                        });
+                    },
+                    error: function() {
+                        $('#scannedVehicleInfo').removeClass('alert-secondary alert-success').addClass('alert-danger')
+                            .html(`<strong>Error:</strong> Vehicle not found in system.`);
+                        $('#pumpFuelForm').hide();
+                    }
+                });
+            }
+
+            // Pump Fuel
+            $('#pumpFuelForm').on('submit', function(e) {
+                e.preventDefault();
+                const regNo = $('#pumpRegNo').val();
+                const amount = parseFloat($('#pumpAmount').val());
+                const payload = {
+                    VehicleRegNo: regNo,
+                    StationName: adminData.AssignedStation,
+                    PumpedByAdmin: adminData.Username,
+                    FuelAmountLiters: amount
+                };
+
+                // Deduct quota
+                $.ajax({
+                    url: 'http://localhost:5000/api/quota/deduct',
+                    type: 'POST',
+                    contentType: 'application/json',
+                    data: JSON.stringify({ vehicleRegNo: regNo, litersDeducted: amount }),
+                    success: function() {
+                        // Log pump history
+                        $.ajax({
+                            url: 'http://localhost:5000/api/history/pump',
+                            type: 'POST',
+                            contentType: 'application/json',
+                            data: JSON.stringify(payload),
+                            success: function() {
+                                alert('Fuel Transaction & Quota Deduction Successful!');
+                                $('#pumpFuelForm')[0].reset();
+                                $('#pumpFuelForm').hide();
+                                $('#scannedVehicleInfo').removeClass('alert-success alert-danger').addClass('alert-secondary').text("Ready for next vehicle...");
+                                loadHistory();
+                            },
+                            error: function() { alert('Failed to log transaction.'); }
+                        });
+                    },
+                    error: function(xhr) {
+                        alert('Quota deduction failed: ' + (xhr.responseJSON?.message || 'Error'));
+                    }
+                });
+            });
+
+            // 2. History Loader
+            function loadHistory() {
+                $.ajax({
+                    url: 'http://localhost:5000/api/history',
+                    type: 'GET',
+                    success: function(data) {
+                        const tbody = $('#historyTableBody');
+                        tbody.empty();
+                        data.forEach(h => {
+                            tbody.append(`
+                                <tr>
+                                    <td>${h.Date} <small class="text-muted">${h.Time}</small></td>
+                                    <td><span class="badge bg-primary">${h.VehicleRegNo}</span></td>
+                                    <td><strong>${h.FuelAmountLiters}L</strong></td>
+                                    <td>${h.StationName} <small class="text-muted">(${h.PumpedByAdmin})</small></td>
+                                </tr>
+                            `);
+                        });
+                    }
+                });
+            }
+            $('#btnRefreshHistory').click(loadHistory);
+            
+            // 3. Vehicles Directory Loader (WITH DELETE AND SEARCH)
+            function loadVehicles() {
+                $.ajax({
+                    url: 'http://localhost:5000/api/vehicles',
+                    type: 'GET',
+                    success: function(data) { renderAdminTable(data); }
+                });
+            }
+            $('#btnRefreshVehicles').click(loadVehicles);
+
+            function renderAdminTable(vehicles) {
+                const tbody = $('#adminVehicleTableBody');
+                tbody.empty();
+                
+                if (!Array.isArray(vehicles)) vehicles = [vehicles]; 
+
+                if (vehicles.length === 0 || vehicles[0] === null) {
+                    tbody.append('<tr><td colspan="4" class="text-center text-muted py-4">No vehicles found.</td></tr>');
+                    return;
+                }
+
+                vehicles.forEach(v => {
+                    if (!v) return;
+                    tbody.append(`
+                        <tr>
+                            <td><span class="badge bg-primary fs-6">${v.RegNo}</span></td>
+                            <td><strong>${v.FirstName} ${v.LastName}</strong><br><small class="text-muted">NIC: ${v.OwnerNIC}</small></td>
+                            <td><span class="badge bg-success">${v.FuelType}</span></td>
+                            <td class="text-end">
+                                <button class="btn btn-sm btn-outline-success view-qr-admin-btn me-1" data-reg="${v.RegNo}">View QR</button>
+                                <button class="btn btn-sm btn-danger admin-delete-btn" data-reg="${v.RegNo}">Delete</button>
+                            </td>
+                        </tr>
+                    `);
+                });
+            }
+
+            $('#adminSearchForm').on('submit', function(e) {
+                e.preventDefault();
+                const field = $('#adminSearchField').val();
+                const value = $('#adminSearchValue').val().trim();
+                if (!value) return loadVehicles();
+
+                $.ajax({
+                    url: `http://localhost:5000/api/vehicles/${field}/${encodeURIComponent(value)}`,
+                    type: 'GET',
+                    success: function(data) { renderAdminTable(data); },
+                    error: function() { renderAdminTable([]); }
+                });
+            });
+
+
+
+            // Admin Delete Action
+            $('#adminVehicleTableBody').on('click', '.admin-delete-btn', function() {
+                const regNo = $(this).data('reg');
+                if (confirm(`ADMIN PRIVILEGE: Delete vehicle ${regNo}?`)) {
+                    $.ajax({
+                        url: `http://localhost:5000/api/vehicles/reg/${encodeURIComponent(regNo)}`,
+                        type: 'DELETE',
+                        success: function() {
+                            alert('Vehicle Deleted successfully.');
+                            loadVehicles();
+                        }
+                    });
+                }
+            });
+
+            // 5. Stations Manager Logic
+            function loadStations() {
+                $.ajax({
+                    url: 'http://localhost:5000/api/stations',
+                    type: 'GET',
+                    success: function(data) {
+                        const tbody = $('#stationsTableBody');
+                        tbody.empty();
+                        data.forEach(s => {
+                            tbody.append(`
+                                <tr>
+                                    <td><strong>${s.name}</strong></td>
+                                    <td>${s.location}</td>
+                                    <td>${s.fuelCapacity?.Petrol || 0}L</td>
+                                    <td>${s.fuelCapacity?.Diesel || 0}L</td>
+                                    <td><span class="badge ${s.isActive ? 'bg-success' : 'bg-danger'}">${s.isActive ? 'Active' : 'Inactive'}</span></td>
+                                    <td>
+                                        <button class="btn btn-sm btn-outline-danger delete-station-btn" data-id="${s._id}">Delete</button>
+                                    </td>
+                                </tr>
+                            `);
+                        });
+                    }
+                });
+            }
+
+            $('#addStationForm').on('submit', function(e) {
+                e.preventDefault();
+                const payload = {
+                    name: $('#stationNameInput').val().trim().toUpperCase(),
+                    location: $('#stationLocationInput').val().trim().toUpperCase(),
+                    fuelCapacity: {
+                        Petrol: parseFloat($('#stationPetrolInput').val()),
+                        Diesel: parseFloat($('#stationDieselInput').val())
+                    }
+                };
+
+                $.ajax({
+                    url: 'http://localhost:5000/api/stations',
+                    type: 'POST',
+                    contentType: 'application/json',
+                    data: JSON.stringify(payload),
+                    success: function() {
+                        alert('Station Added successfully.');
+                        $('#addStationForm')[0].reset();
+                        loadStations();
+                    },
+                    error: function(xhr) { alert(xhr.responseJSON?.message || 'Error adding station'); }
+                });
+            });
+
+            $('#stationsTableBody').on('click', '.delete-station-btn', function() {
+                const id = $(this).data('id');
+                if (confirm('Delete this station?')) {
+                    $.ajax({
+                        url: `http://localhost:5000/api/stations/${id}`,
+                        type: 'DELETE',
+                        success: function() {
+                            alert('Station deleted.');
+                            loadStations();
+                        }
+                    });
+                }
+            });
+
+            // 6. Fuel Stock Manager Logic
+            // Pre-fill station name with admin's assigned station
+            $('#stockStationName').val(adminData.AssignedStation || '');
+
+            function loadStocks() {
+                // Fetch ALL stock records
+                $.ajax({
+                    url: 'http://localhost:5000/api/stock',
+                    type: 'GET',
+                    success: function(stocks) {
+                        const tbody = $('#stockTableBody');
+                        tbody.empty();
+                        if (!stocks || stocks.length === 0) {
+                            tbody.html('<tr><td colspan="4" class="text-center text-muted py-3">No stock records yet. Add stock using the form.</td></tr>');
+                            return;
+                        }
+                        stocks.forEach(function(stock) {
+                            const petrolBadge = stock.petrolBalanceLiters < 500 ? 'bg-danger' : 'bg-primary';
+                            const dieselBadge = stock.dieselBalanceLiters < 500 ? 'bg-danger' : 'bg-success';
+                            tbody.append(`
+                                <tr>
+                                    <td><strong>${stock.stationName}</strong></td>
+                                    <td><span class="badge ${petrolBadge} fs-6">${stock.petrolBalanceLiters} L</span></td>
+                                    <td><span class="badge ${dieselBadge} fs-6">${stock.dieselBalanceLiters} L</span></td>
+                                    <td>${stock.lastRestockedDate ? new Date(stock.lastRestockedDate).toLocaleString() : 'N/A'}</td>
+                                </tr>
+                            `);
+                        });
+                    },
+                    error: function() {
+                        $('#stockTableBody').html('<tr><td colspan="4" class="text-center text-danger py-3">Failed to load stock data. Is the server running?</td></tr>');
+                    }
+                });
+            }
+
+            $('#restockForm').on('submit', function(e) {
+                e.preventDefault();
+                const stationName = $('#stockStationName').val().trim().toUpperCase();
+                if (!stationName) { alert('Please enter a station name.'); return; }
+
+                const payload = {
+                    stationName: stationName,
+                    petrolAddedLiters: parseFloat($('#stockPetrolAdd').val()) || 0,
+                    dieselAddedLiters: parseFloat($('#stockDieselAdd').val()) || 0
+                };
+
+                $.ajax({
+                    url: 'http://localhost:5000/api/stock/restock',
+                    type: 'POST',
+                    contentType: 'application/json',
+                    data: JSON.stringify(payload),
+                    success: function(res) {
+                        alert(`✅ Stock updated for ${res.stock.stationName}!\nPetrol: ${res.stock.petrolBalanceLiters}L | Diesel: ${res.stock.dieselBalanceLiters}L`);
+                        $('#stockPetrolAdd').val('0');
+                        $('#stockDieselAdd').val('0');
+                        loadStocks();
+                    },
+                    error: function(xhr) { alert('Failed to update stock: ' + (xhr.responseJSON?.message || 'Server error')); }
+                });
+            });
+
+            // 7. Feedback Monitor Logic
+            function loadFeedback() {
+                $.ajax({
+                    url: 'http://localhost:5000/api/feedback',
+                    type: 'GET',
+                    success: function(data) {
+                        const tbody = $('#feedbackTableBody');
+                        tbody.empty();
+                        data.forEach(f => {
+                            tbody.append(`
+                                <tr>
+                                    <td>${new Date(f.createdAt).toLocaleDateString()}</td>
+                                    <td><span class="badge bg-primary">${f.vehicleRegNo}</span></td>
+                                    <td>${f.stationName}</td>
+                                    <td><span class="badge bg-warning text-dark">${'★'.repeat(f.rating)}</span></td>
+                                    <td>${f.comments}</td>
+                                    <td><span class="badge ${f.resolved ? 'bg-success' : 'bg-danger'}">${f.resolved ? 'Resolved' : 'Pending'}</span></td>
+                                    <td>
+                                        ${!f.resolved ? `<button class="btn btn-sm btn-success resolve-feedback-btn" data-id="${f._id}">Resolve</button>` : 'N/A'}
+                                    </td>
+                                </tr>
+                            `);
+                        });
+                    }
+                });
+            }
+
+            $('#feedbackTableBody').on('click', '.resolve-feedback-btn', function() {
+                const id = $(this).data('id');
+                $.ajax({
+                    url: `http://localhost:5000/api/feedback/${id}/resolve`,
+                    type: 'PATCH',
+                    success: function() {
+                        alert('Feedback resolved.');
+                        loadFeedback();
+                    }
+                });
+            });
+
+            // 4. Add Admin
+            $('#addAdminForm').on('submit', function(e) {
+                e.preventDefault();
+                $.ajax({
+                    url: 'http://localhost:5000/api/admin/register',
+                    type: 'POST',
+                    contentType: 'application/json',
+                    data: JSON.stringify({
+                        Username: $('#newAdminUser').val(),
+                        Password: $('#newAdminPass').val(),
+                        AssignedStation: $('#newAdminStation').val()
+                    }),
+                    success: function() {
+                        $('#addAdminAlert').removeClass('alert-danger').addClass('alert-success').text('Admin Created Successfully!').show();
+                        $('#addAdminForm')[0].reset();
+                    },
+                    error: function(xhr) {
+                        $('#addAdminAlert').removeClass('alert-success').addClass('alert-danger').text(xhr.responseJSON?.message || 'Error').show();
+                    }
+                });
+            });
+
+            // Initial load of background tabs
+            $('button[data-bs-toggle="pill"]').on('shown.bs.tab', function (event) {
+                const target = event.target.getAttribute('data-bs-target');
+                if(target === '#tab-history') loadHistory();
+                if(target === '#tab-users') loadVehicles();
+                if(target === '#tab-stations') loadStations();
+                if(target === '#tab-stock') loadStocks();
+                if(target === '#tab-feedback') loadFeedback();
+            });
+
+        });
+    </script>
+</body>
+</html>
